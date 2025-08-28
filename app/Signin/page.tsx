@@ -1,22 +1,24 @@
 "use client";
 
 import { FcGoogle } from "react-icons/fc";
-import { auth } from "../Firebase/Firebaseconfig";
+import { auth, db } from "../Firebase/Firebaseconfig";
 import {
   GoogleAuthProvider,
   signInWithPopup,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  fetchSignInMethodsForEmail,
 } from "firebase/auth";
 import { useState } from "react";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { signInWithGoogle } from "../lib/auth";
 import Link from "next/link";
-import logo from "../Assets/images/logo-removebg-preview (1).png"
+import logo from "../Assets/images/logo-removebg-preview (1).png";
 import Image from "next/image";
-const Page = () => {
+import { doc, serverTimestamp, setDoc, getDoc } from "firebase/firestore"; // ✅ Added getDoc
+
+const Page = () =>{
   const router = useRouter();
 
   const [email, setEmail] = useState("");
@@ -30,43 +32,68 @@ const Page = () => {
   const [showReset, setShowReset] = useState(false);
   const [resetEmail, setResetEmail] = useState("");
 
-  // ✅ Fixed: use Firebase's built-in signInWithEmailAndPassword
+  // ✅ Email/Password Signin with restriction
   const handleSignin = async () => {
     setLoading(true);
     try {
-      const userCredential = await
-signInWithEmailAndPassword(auth, email, password)
-  .then((userCredential) => {
-    console.log("Logged in:", userCredential.user);
-  })
-  .catch((error) => {
-    console.error(error.message);
-  });
+      // 🔍 Check if user exists
+      const methods = await fetchSignInMethodsForEmail(auth, email);
+      if (methods.length === 0) {
+        toast.error("No account found with this email. Please sign up first ❌");
+        return;
+      }
+
+      // ✅ Sign in with email/password
+      const userCredential = await signInWithEmailAndPassword(auth, email, password);
+      console.log("Logged in:", userCredential.user);
+
+      // ✅ Save/update user in Firestore
+      await setDoc(
+        doc(db, "users", userCredential.user.uid),
+        {
+          email: userCredential.user.email,
+          registered: true,
+          createdAt: serverTimestamp(),
+        },
+        { merge: true } // prevents overwriting existing data
+      );
 
       toast.success("Signed in successfully 🎉");
       router.push("/Home");
     } catch (err: any) {
-      toast.error(err.message);
+      toast.error(err.message || "Signin failed ❌");
     } finally {
       setLoading(false);
     }
   };
 
+  // ✅ Google Signin with restriction
   const handleGoogleSignin = async () => {
     setGoogleLoading(true);
     try {
-      const result = await signInWithGoogle();
-      console.log("User signed in with Google:", result.user);
+      const provider = new GoogleAuthProvider();
+      const result = await signInWithPopup(auth, provider);
+      const user = result.user;
+
+      // 🔍 Check if user is already registered in Firestore
+      const userDoc = await getDoc(doc(db, "users", user.uid));
+
+      if (!userDoc.exists()) {
+        toast.error("No account found. Please sign up first ❌");
+        await user.delete(); // remove auto-created account
+        return;
+      }
 
       toast.success("Signed in with Google 🚀");
       router.push("/Home");
     } catch (err: any) {
-      toast.error(err.message);
+      toast.error(err.message || "Google signin failed ❌");
     } finally {
       setGoogleLoading(false);
     }
   };
 
+  // ✅ Password Reset
   const handlePasswordReset = async () => {
     if (!resetEmail) {
       toast.error("Please enter your email address");
