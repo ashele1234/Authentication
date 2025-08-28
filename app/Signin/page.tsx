@@ -16,9 +16,9 @@ import toast from "react-hot-toast";
 import Link from "next/link";
 import logo from "../Assets/images/logo-removebg-preview (1).png";
 import Image from "next/image";
-import { doc, serverTimestamp, setDoc, getDoc } from "firebase/firestore"; // ✅ Added getDoc
+import { doc, serverTimestamp, setDoc, getDoc } from "firebase/firestore"; // ✅ added getDoc
 
-const Page = () =>{
+const Page = () => {
   const router = useRouter();
 
   const [email, setEmail] = useState("");
@@ -40,23 +40,20 @@ const Page = () =>{
       const methods = await fetchSignInMethodsForEmail(auth, email);
       if (methods.length === 0) {
         toast.error("No account found with this email. Please sign up first ❌");
+        setLoading(false);
         return;
       }
 
-      // ✅ Sign in with email/password
+      // ✅ Proceed with signin
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
       console.log("Logged in:", userCredential.user);
 
-      // ✅ Save/update user in Firestore
-      await setDoc(
-        doc(db, "users", userCredential.user.uid),
-        {
-          email: userCredential.user.email,
-          registered: true,
-          createdAt: serverTimestamp(),
-        },
-        { merge: true } // prevents overwriting existing data
-      );
+      // ✅ Update Firestore with user info
+      await setDoc(doc(db, "users", auth.currentUser!.uid), {
+        email: auth.currentUser!.email,
+        registered: true,
+        createdAt: serverTimestamp(),
+      }, { merge: true });
 
       toast.success("Signed in successfully 🎉");
       router.push("/Home");
@@ -93,7 +90,6 @@ const Page = () =>{
     }
   };
 
-  // ✅ Password Reset
   const handlePasswordReset = async () => {
     if (!resetEmail) {
       toast.error("Please enter your email address");
@@ -116,7 +112,7 @@ const Page = () =>{
     <div className="flex min-h-full flex-col justify-center px-6 py-12 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-sm">
         <Image
-          alt="Your image"
+          alt="Your logo"
           src={logo}
           width={100}
           height={100}
